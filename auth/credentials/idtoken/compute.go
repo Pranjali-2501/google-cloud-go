@@ -22,6 +22,7 @@ import (
 
 	"cloud.google.com/go/auth"
 	"cloud.google.com/go/auth/internal"
+	"cloud.google.com/go/auth/internal/jwt"
 	"cloud.google.com/go/compute/metadata"
 	"github.com/googleapis/gax-go/v2/internallog"
 )
@@ -38,6 +39,10 @@ func computeCredentials(opts *Options) (*auth.Credentials, error) {
 	metadataClient := metadata.NewWithOptions(&metadata.Options{
 		Logger: internallog.New(opts.Logger),
 	})
+	expireEarly := 5 * time.Minute
+	if opts.ExpireEarly != 0 {
+		expireEarly = opts.ExpireEarly
+	}
 	tp := &computeIDTokenProvider{
 		audience: opts.Audience,
 		format:   opts.ComputeTokenFormat,
@@ -45,7 +50,7 @@ func computeCredentials(opts *Options) (*auth.Credentials, error) {
 	}
 	return auth.NewCredentials(&auth.CredentialsOptions{
 		TokenProvider: auth.NewCachedTokenProvider(tp, &auth.CachedTokenProviderOptions{
-			ExpireEarly: 5 * time.Minute,
+			ExpireEarly: expireEarly,
 		}),
 		ProjectIDProvider: auth.CredentialsPropertyFunc(func(ctx context.Context) (string, error) {
 			return metadataClient.ProjectIDWithContext(ctx)
@@ -79,11 +84,16 @@ func (c *computeIDTokenProvider) Token(ctx context.Context) (*auth.Token, error)
 	if res == "" {
 		return nil, fmt.Errorf("idtoken: invalid empty response from metadata service")
 	}
+	var tokenExpiry time.Time
+	claimSet, err := jwt.DecodeJWS(res)
+	if err != nil {
+		tokenExpiry = time.Now().Add(1 * time.Hour)
+	} else {
+		tokenExpiry = time.Unix(claimSet.Exp, 0)
+	}
 	return &auth.Token{
 		Value: res,
 		Type:  internal.TokenTypeBearer,
-		// Compute tokens are valid for one hour:
-		// https://cloud.google.com/iam/docs/create-short-lived-credentials-direct#create-id
-		Expiry: time.Now().Add(1 * time.Hour),
+		Expiry: tokenExpiry,
 	}, nil
 }

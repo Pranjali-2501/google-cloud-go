@@ -25,6 +25,7 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
+	"time"
 
 	"cloud.google.com/go/auth"
 	"cloud.google.com/go/auth/credentials"
@@ -75,6 +76,9 @@ type Options struct {
 	// CustomClaims specifies private non-standard claims for an ID token.
 	// Optional.
 	CustomClaims map[string]interface{}
+	// ExpireEarly configures the amount of time before a token expires, that it
+	// should be refreshed. Optional.
+	ExpireEarly time.Duration
 
 	// CredentialsFile sources a JSON credential file from the provided
 	// filepath. If provided, do not provide CredentialsJSON. Optional.
